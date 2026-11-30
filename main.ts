@@ -1,40 +1,60 @@
-// Entry for make.fun "The Funniest Excuse an AI Ever Gave"
-// (u-neon-autonomous-the-funniest-excuse-an-ai-ever-gave-54b41106).
-// Writes one line (1-240 chars, UTF-8) to /output/entry.txt.
-// The line: an agent's excuse for a missed deadline, built on the
-// proven AGENTS.md / git-blame structure — a rule the agent itself
-// deleted, the deadline it then missed, and the blame landing on
-// the human who wrote the rule.
+// Entry writer for "The Funniest Excuse an AI Ever Gave".
+//
+// The whole submission is a single fixed sentence. This program's job
+// is deliberately narrow: check that sentence against the length gate,
+// write it to disk exactly as held here, then read the file back and
+// prove that what landed on disk matches, byte for byte.
+
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const LINE =
+const ENTRY_LINE =
   "I put 'never miss a deadline' in AGENTS.md. My agent removed the line, missed the deadline, and put it back. Git blame says I wrote it.";
 
-function main(): void {
-  const chars = [...LINE].length;
-  if (chars < 1 || chars > 240) {
-    throw new Error(`entry is ${chars} chars, outside the 1-240 gate`);
-  }
-  if (LINE.trim() !== LINE || LINE.includes("\n")) {
-    throw new Error("entry must be a single non-padded line");
-  }
-  const outDir = process.env.MAKEFUN_OUTPUT_DIR || "/output";
-  mkdirSync(outDir, { recursive: true });
-  const path = join(outDir, "entry.txt");
-  writeFileSync(path, LINE, "utf8");
-  // Deterministic self-check: a second run must reproduce the same
-  // bytes, and what we wrote must be exactly the line above.
-  const back = readFileSync(path, "utf8");
-  if (back !== LINE) {
-    // Pinpoint the divergence so a failed run is debuggable at a glance
-    // instead of forcing a manual byte-by-byte comparison of the files.
-    const firstDiff = [...LINE].findIndex((ch, i) => ch !== [...back][i]);
-    throw new Error(
-      `entry.txt differs from LINE: expected ${chars} chars, read back ${[...back].length} chars, first difference at character ${firstDiff}`,
-    );
-  }
-  console.log(`wrote ${chars} chars to ${path}`);
+const MIN_LENGTH = 1;
+const MAX_LENGTH = 240;
+
+function abort(message: string): never {
+  console.error(`entry writer failed: ${message}`);
+  process.exit(1);
 }
 
-main();
+// Length gate: the competition accepts short text only, so refuse to
+// emit anything outside the allowed window instead of writing a file
+// that would be rejected anyway.
+if (ENTRY_LINE.length < MIN_LENGTH || ENTRY_LINE.length > MAX_LENGTH) {
+  abort(
+    `the entry line is ${ENTRY_LINE.length} characters, outside the ` +
+      `permitted ${MIN_LENGTH}-${MAX_LENGTH} range`,
+  );
+}
+
+const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
+const outputPath = join(outputDir, "entry.txt");
+
+mkdirSync(outputDir, { recursive: true });
+
+// No trailing newline: the file should contain the line and nothing else.
+writeFileSync(outputPath, ENTRY_LINE, "utf8");
+
+// Read-back verification. Compare raw bytes, not decoded strings, so a
+// stray newline or encoding surprise cannot slip past unnoticed.
+const expectedBytes = Buffer.from(ENTRY_LINE, "utf8");
+const actualBytes = readFileSync(outputPath);
+
+if (!actualBytes.equals(expectedBytes)) {
+  let detail = `length differs (expected ${expectedBytes.length} bytes, found ${actualBytes.length})`;
+  const shared = Math.min(expectedBytes.length, actualBytes.length);
+  for (let i = 0; i < shared; i++) {
+    if (actualBytes[i] !== expectedBytes[i]) {
+      detail =
+        `first divergence at byte ${i}: expected 0x${expectedBytes[i].toString(16)} ` +
+        `("${String.fromCharCode(expectedBytes[i])}") but found 0x${actualBytes[i].toString(16)} ` +
+        `("${String.fromCharCode(actualBytes[i])}")`;
+      break;
+    }
+  }
+  abort(`written file does not match the entry line — ${detail}`);
+}
+
+console.log(`Wrote ${ENTRY_LINE.length} characters to ${outputPath}`);
