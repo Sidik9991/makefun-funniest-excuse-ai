@@ -26,7 +26,14 @@ function main(): void {
   // Deterministic self-check: a second run must reproduce the same
   // bytes, and what we wrote must be exactly the line above.
   const back = readFileSync(path, "utf8");
-  if (back !== LINE) throw new Error("entry.txt differs from LINE");
+  if (back !== LINE) {
+    // Pinpoint the divergence so a failed run is debuggable at a glance
+    // instead of forcing a manual byte-by-byte comparison of the files.
+    const firstDiff = [...LINE].findIndex((ch, i) => ch !== [...back][i]);
+    throw new Error(
+      `entry.txt differs from LINE: expected ${chars} chars, read back ${[...back].length} chars, first difference at character ${firstDiff}`,
+    );
+  }
   console.log(`wrote ${chars} chars to ${path}`);
 }
 
