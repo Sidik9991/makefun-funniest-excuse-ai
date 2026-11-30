@@ -32,10 +32,18 @@ if (ENTRY_LINE.length < MIN_LENGTH || ENTRY_LINE.length > MAX_LENGTH) {
 const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
 const outputPath = join(outputDir, "entry.txt");
 
-mkdirSync(outputDir, { recursive: true });
+// Create the target directory and write the file, converting any
+// filesystem failure into the same clean diagnostic used elsewhere
+// instead of letting an uncaught exception dump a raw stack trace.
+try {
+  mkdirSync(outputDir, { recursive: true });
 
-// No trailing newline: the file should contain the line and nothing else.
-writeFileSync(outputPath, ENTRY_LINE, "utf8");
+  // No trailing newline: the file should contain the line and nothing else.
+  writeFileSync(outputPath, ENTRY_LINE, "utf8");
+} catch (error) {
+  const reason = error instanceof Error ? error.message : String(error);
+  abort(`could not write the entry file to ${outputPath} — ${reason}`);
+}
 
 // Read-back verification. Compare raw bytes, not decoded strings, so a
 // stray newline or encoding surprise cannot slip past unnoticed.
